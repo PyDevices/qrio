@@ -9,9 +9,9 @@ text in the code and where the code sits in the picture. To read a camera
 instead, pass each frame from your camera to ``decoder.decode`` with the
 ``pixel_policy`` that matches its pixel format.
 
-Needs: MicroPython built with qrio (``--modules qrio`` or ``all``), or
+Needs: MicroPython built with qrio, or ``qrio.mpy`` on a stock one, or
 CircuitPython built with ``CIRCUITPY_QRIO``, or CPython with qrio installed
-(``pip install ./modules/qrio``).
+(``pip install .`` from a clone of this repository).
 
 Run it:
 
