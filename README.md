@@ -21,6 +21,9 @@ board. Plain `mip` can't choose a native file. On a desktop, run
 builds from the bundled C and needs a C compiler and the Python headers. The
 distribution is named `omnipython-qrio`, and you use `import qrio`.
 
+See [qrio in the native module catalogue](https://pydevices.github.io/native-modules/#qrio)
+for the boards and platforms it has been tested on.
+
 ```python
 import qrio
 
