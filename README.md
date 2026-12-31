@@ -1,34 +1,61 @@
-# qrio — read QR codes from camera pictures
+![The QR code the example below draws and reads](assets/code.png)
 
-`import qrio` finds QR codes in a picture and gives you the bytes inside.
-It has CircuitPython's `qrio` API, so code written for a CircuitPython
-camera runs here, on MicroPython boards and on a desktop.
+# qrio
+
+qrio is the part of OmniPython that finds QR codes in a camera picture and
+gives you the bytes inside, on MicroPython-compatible boards and CPython. It
+has CircuitPython's `qrio` API, so code written for a CircuitPython camera runs
+here too. CircuitPython-compatible boards have CircuitPython's own `qrio`.
+
+OmniPython firmware has qrio built in. On stock MicroPython 1.29:
+
+```python
+import omip
+omip.install("qrio")
+```
+
+`omip` installs the native `.mpy` that fits your board. Run
+`mip.install("github:PyDevices/omnipython/lib/omip.py")` once to put it on the
+board. Plain `mip` can't choose a native file. On a desktop, run
+`python3 -m pip install .` from a clone of this repository: the extension
+builds from the bundled C and needs a C compiler and the Python headers. The
+distribution is named `omnipython-qrio`, and you use `import qrio`.
 
 ```python
 import qrio
 
-decoder = qrio.QRDecoder(320, 240)
-for code in decoder.decode(frame, qrio.PixelPolicy.RGB565):
-    print(code.payload)         # the bytes in the code
+# The code at the top of this page: a row of 21 modules to a number.
+CODE = (0x1fd17f, 0x105a41, 0x175f5d, 0x17555d, 0x174f5d, 0x105541, 0x1fd57f,
+        0x000000, 0x19c12f, 0x1b11cf, 0x135133, 0x03bf10, 0x1b66e3, 0x00131f,
+        0x1fca6c, 0x1054ec, 0x1755f1, 0x1749cf, 0x17459c, 0x105f16, 0x1fde43)
+S, Q = 4, 4  # pixels along a module, and modules of white around the code
+side = (21 + 2 * Q) * S
+picture = bytearray(b"\xff" * side * side)  # one byte of grey a pixel
+for y in range(side):
+    for x in range(side):
+        r, c = y // S - Q, x // S - Q
+        if 0 <= r < 21 and 0 <= c < 21 and CODE[r] >> (20 - c) & 1:
+            picture[y * side + x] = 0
+
+decoder = qrio.QRDecoder(side, side)
+for code in decoder.decode(picture, qrio.PixelPolicy.EVERY_BYTE):
+    print(code.payload, code.data_type)
 ```
 
-`frame` is any buffer: a `bytes`, a `bytearray`, a `memoryview`, or the frame
-`cameraio` hands you. The decoder reads it and leaves it alone, so a camera
-can reuse the frame as soon as the call returns, and `payload` is a copy that
-stays good after it does.
+```text
+b'0123456789012345' None
+```
 
-[`examples/qrio_simpletest.py`](examples/qrio_simpletest.py) draws a code and
-reads it back, with nothing but the module.
+MicroPython, CircuitPython and CPython run the same engine, [quirc](third_party/quirc/ORIGIN.txt).
 
-## Where it runs
+[API](#api) · [Examples](examples/) · [Roadmap](ROADMAP.md)
 
-| Where | How |
-|---|---|
-| MicroPython | A C module on every port. `--modules all` has it, or `--modules qrio` for just this. Stock MicroPython can load it as a [native `.mpy`](#native-mpy). |
-| CircuitPython | CircuitPython has its own `qrio`. Boards turn it on with `CIRCUITPY_QRIO = 1`, which the ESP32-P4 boards here set. |
-| CPython | Run `python3 -m pip install ./modules/qrio` from a checkout of this repository. The extension builds from the bundled C source and needs a C compiler and Python headers. The distribution is named `omnipython-qrio`, and you use `import qrio`. |
-
-All three run the same engine, [quirc](third_party/quirc/ORIGIN.txt).
+`decode()` takes any buffer: a `bytes`, a `bytearray`, a `memoryview`, or the
+frame `cameraio` hands you. The decoder reads it and leaves it alone, so a
+camera can reuse the frame as soon as the call returns, and `payload` is a copy
+that stays good after it does.
+[`examples/qrio_simpletest.py`](examples/qrio_simpletest.py) draws a code in
+RGB565 and reads it back, with nothing but the module.
 
 ## API
 
@@ -70,7 +97,7 @@ you how the code is turned. It is faster than `decode()`, and it lists codes
 ### `PixelPolicy`
 
 Use the named policies across interpreters. On MicroPython and CPython,
-the numbers follow the [pixel format table](../../docs/reference/pixel-formats.md).
+the numbers follow the [pixel format table](https://github.com/PyDevices/omnipython-builds/blob/main/docs/reference/pixel-formats.md).
 CircuitPython uses enum values.
 
 | Name | Number | A pixel is |
@@ -124,31 +151,62 @@ reads, and a small one in the corner may need more.
 - At version 40 and error correction level L, the QR specification allows
   up to 2,953 bytes in byte mode. quirc uses an 8,896-byte payload buffer.
 
-## Native `.mpy`
+## A native .mpy for stock MicroPython
 
-Build qrio for stock MicroPython v1.29.0 without rebuilding firmware:
+[`natmod/`](natmod) builds `qrio.mpy` from this repository's C. It uses the
+[native module build kit](https://github.com/PyDevices/micropython-natmod),
+which the first build clones into `natmod/` (set `NATMOD_DIR` to use your own
+checkout). Point `MPY_DIR` at a checkout of the MicroPython release the board
+runs, with `mpy-cross` built, since a native file's format is tied to it:
 
 ```bash
-make -C modules/qrio/natmod MPY_DIR=/path/to/micropython ARCH=x64
+git clone --branch v1.29.0 https://github.com/micropython/micropython
+make -C micropython/mpy-cross
+make -C natmod MPY_DIR="$PWD/micropython" ARCH=xtensawin
 ```
+
+Copy `natmod/qrio.mpy` onto the board as `/lib/qrio.mpy`.
+
+| `ARCH` | Chips | Size |
+|---|---|---|
+| `xtensawin` | ESP32, ESP32-S3 | 18.6 KB |
+| `rv32imc` | ESP32-C3, ESP32-C6, ESP32-P4 | 25.3 KB |
+| `armv6m` | RP2040 | 23.0 KB |
+| `armv7emsp` | RP2350 in Arm mode, STM32 with a single-precision FPU | 17.0 KB |
+| `x64` | the unix port on a PC | 21.8 KB |
 
 The file needs firmware with object representation A, and importing it
 raises `ImportError` on any other. Some stock boards, such as the Arduino
 Giga, use representation C.
 
-Install pyelftools and `ar` for Python and the compiler for your `ARCH`, then
-copy `qrio.mpy` to a folder on `sys.path`. A `qrio` package folder or
-`qrio.py` in the same folder takes precedence.
+The build needs pyelftools and `ar` in the Python that Make runs, and that
+architecture's GCC on `PATH`: Espressif's `xtensa-esp-elf` for `xtensawin`,
+`riscv64-unknown-elf-gcc` with picolibc for `rv32imc`, and `arm-none-eabi-gcc`
+with newlib for `armv6m` and `armv7emsp`.
 
-| `ARCH` | Chips | Size (bytes) | Toolchain |
-|---|---|---|---|
-| `x64` | unix port on x86-64 | 22,162 | `gcc` |
-| `xtensawin` | ESP32, ESP32-S3 | 18,880 | `xtensa-esp-elf-gcc` |
-| `rv32imc` | ESP32-C3, ESP32-C6, ESP32-P4 | 25,749 | `riscv64-unknown-elf-gcc` with picolibc |
-| `armv6m` | RP2040 | 22,908 | `arm-none-eabi-gcc` |
-| `armv7emsp` | RP2350 in Arm mode, STM32 with a single-precision FPU | 17,304 | `arm-none-eabi-gcc` |
+On MicroPython a package folder, or a `.py`, wins over a `.mpy` of the same
+name in the same folder, so remove any other `qrio` from that folder.
 
-When you publish a `qrio-vX.Y.Z` release, untick **Set as latest**.
+## Build it into firmware
+
+qrio is a MicroPython user C module, and this repository is its folder. Clone
+it, then name it in `USER_C_MODULES`:
+
+```bash
+make -C micropython/ports/unix submodules
+make -C micropython/ports/unix USER_C_MODULES="$PWD/qrio"
+```
+
+The ports that build with CMake, such as `rp2` and `esp32`, take the same
+setting:
+
+```bash
+make -C micropython/ports/rp2 submodules
+make -C micropython/ports/rp2 USER_C_MODULES="$PWD/qrio"
+```
+
+A CircuitPython board turns on CircuitPython's own `qrio` with
+`CIRCUITPY_QRIO = 1`.
 
 ## Compatibility with stock CircuitPython
 
@@ -179,7 +237,7 @@ version.
 
 ```
 python3 tests/test_qrio.py            # with qrio installed
-micropython tests/test_qrio.py        # on MicroPython built with qrio
+micropython tests/test_qrio.py        # on MicroPython with qrio
 cc -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all \
    -Isrc -Ithird_party/quirc tests/fuzz_core.c src/qrio_core.c src/qrio_quirc.c -lm \
    -o fuzz_core && ./fuzz_core        # the engine, with each allocation failing in turn
@@ -187,3 +245,5 @@ cc -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all \
 
 `test_qrio.py` draws the codes in it, so it needs no camera and no files. A
 code in it is made by `tests/make_fixtures.py`, which needs `segno`.
+
+OmniPython is made by [PyDevices](https://pydevices.com).
