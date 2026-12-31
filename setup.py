@@ -4,7 +4,7 @@
 
 """Build qrio for CPython from the C sources in this folder.
 
-    python3 -m pip install ./modules/qrio
+    python3 -m pip install .
 
 The extension is the same engine the firmware has: src/qrio_core.c over
 third_party/quirc, with the CPython binding in cpython/. A C compiler and the
