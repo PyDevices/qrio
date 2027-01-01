@@ -1,5 +1,5 @@
 {
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "QR code reading as a native module for stock MicroPython",
   "stands_in_for": "qrio",
   "native_release": {
